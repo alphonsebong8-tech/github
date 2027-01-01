@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Rien dans le nuage : l'audio dépasse la limite de taille d'Android, et une liste d'épisodes
+    restaurée sans ses fichiers ne servirait à rien. Le transfert de téléphone à téléphone garde
+    son comportement par défaut : tout, base et fichiers.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+    </cloud-backup>
+</data-extraction-rules>
