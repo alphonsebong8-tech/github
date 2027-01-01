@@ -119,14 +119,18 @@ class PlaybackService : MediaSessionService() {
     }
 
     private suspend fun fadeAndPause() {
-        if (player.isPlaying) {
+        // playWhenReady et non isPlaying : ce dernier est faux pendant un chargement, et la lecture continuerait.
+        if (!player.playWhenReady) return
+        try {
             for (i in 19 downTo 0) {
                 player.volume = i / 20f
                 delay(400)
             }
             player.pause()
+        } finally {
+            // Aussi quand la minuterie est annulée ou prolongée pendant la baisse du son.
+            player.volume = 1f
         }
-        player.volume = 1f
     }
 
     private fun MediaItem.episodeId(): Long? = mediaId.toLongOrNull()
@@ -150,6 +154,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            val finished = finishedId
             if (reason == Player.DISCONTINUITY_REASON_SEEK) finishedId = null
             if (old.mediaItemIndex == new.mediaItemIndex) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) savePosition()
@@ -158,7 +163,8 @@ class PlaybackService : MediaSessionService() {
             val id = old.mediaItem?.episodeId() ?: return
             when (reason) {
                 Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> library.setDone(id, true)
-                Player.DISCONTINUITY_REASON_SEEK -> library.setPosition(id, old.positionMs)
+                // « Suivant » après la fin : l'épisode terminé le reste.
+                Player.DISCONTINUITY_REASON_SEEK -> if (id != finished) library.setPosition(id, old.positionMs)
             }
         }
 
@@ -170,6 +176,8 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // Minuterie échue pendant une pause : elle ne doit pas couper la lecture que l'on relance.
+            if (playWhenReady && (SleepTimer.state.value as? Sleep.At)?.leftMs == 0L) SleepTimer.off()
             if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) return
             player.currentMediaItem?.episodeId()?.let(::finish)
             if (SleepTimer.state.value is Sleep.EndOfEpisode) SleepTimer.off()
